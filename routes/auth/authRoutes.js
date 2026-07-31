@@ -1,47 +1,82 @@
 const express = require("express");
 
-// const {
-//   requestOtp,
-//   verifyOtp,
-//   verifyTwoStepPin,
-// } = require("../controllers/auth/authController");
+const {
+  checkEmail,
+  signupWithPassword,
+  loginWithPassword,
 
+  /*
+   * OTP methods abhi reference ke liye
+   * controller me available hain.
+   */
+  // requestOtp,
+  // verifyOtp,
 
-const {requestOtp,verifyOtp,verifyTwoStepPin,} = require("../../controllers/auth/authController");
+  verifyTwoStepPin,
+} = require(
+  "../../controllers/auth/authController"
+);
 
 const {
   checkSession,
   logoutSession,
-} = require("../../controllers/auth/sessionController");
-
-// const requireValidSession = require(
-//   "../../middlewares/requireValidSession"
-// );
+} = require(
+  "../../controllers/auth/sessionController"
+);
 
 const router = express.Router();
 
-/* Public authentication routes */
+/* =====================================================
+   EMAIL + PASSWORD AUTHENTICATION
+===================================================== */
 
-router.post("/request-otp", requestOtp);
+router.post(
+  "/check-email",
+  checkEmail
+);
 
-router.post("/verify-otp", verifyOtp);
+router.post(
+  "/signup-password",
+  signupWithPassword
+);
+
+router.post(
+  "/login-password",
+  loginWithPassword
+);
+
+/* =====================================================
+   OTP ROUTES TEMPORARILY INACTIVE
+===================================================== */
+
+// router.post(
+//   "/request-otp",
+//   requestOtp
+// );
+
+// router.post(
+//   "/verify-otp",
+//   verifyOtp
+// );
+
+/* =====================================================
+   TWO-STEP VERIFICATION
+===================================================== */
 
 router.post(
   "/verify-two-step-pin",
   verifyTwoStepPin
 );
 
-/* Session validation */
+/* =====================================================
+   SESSION VALIDATION
+===================================================== */
 
 router.get(
   "/check-session",
   checkSession
 );
 
-/*
- * Logout se pehle middleware exact userId +
- * sessionId database mein validate karega.
- */
 router.post(
   "/logout",
   logoutSession

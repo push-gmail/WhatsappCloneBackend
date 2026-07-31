@@ -11,6 +11,16 @@ const userSchema = new mongoose.Schema(
       index: true,
     },
 
+    /*
+     * User ka password plain text me save nahi hoga.
+     * Sirf bcrypt hash database me store hoga.
+     */
+    passwordHash: {
+      type: String,
+      default: "",
+      select: false,
+    },
+
     isEmailVerified: {
       type: Boolean,
       default: false,
@@ -67,4 +77,7 @@ const userSchema = new mongoose.Schema(
   }
 );
 
-module.exports = mongoose.model("User", userSchema);
+module.exports = mongoose.model(
+  "User",
+  userSchema
+);

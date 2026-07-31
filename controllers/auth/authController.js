@@ -56,12 +56,14 @@ const getOrCreateProfile = async (user) => {
 };
 
 const createLatestSession = async (user) => {
-  const profile = await getOrCreateProfile(user);
+  const profile =
+    await getOrCreateProfile(user);
 
-  const session = await createUserSession({
-    userId: user._id,
-    profileId: profile._id,
-  });
+  const session =
+    await createUserSession({
+      userId: user._id,
+      profileId: profile._id,
+    });
 
   return {
     profile,
@@ -72,9 +74,10 @@ const createLatestSession = async (user) => {
 const sendLoginSecurityNotification = async (
   user
 ) => {
-  const account = await AccountModel.findOne({
-    userId: user._id,
-  });
+  const account =
+    await AccountModel.findOne({
+      userId: user._id,
+    });
 
   if (
     !account ||
@@ -106,7 +109,11 @@ const sendLoginSecurityNotification = async (
       new Date();
   }
 
-  if (!Array.isArray(account.securityEvents)) {
+  if (
+    !Array.isArray(
+      account.securityEvents
+    )
+  ) {
     account.securityEvents = [];
   }
 
@@ -121,8 +128,339 @@ const sendLoginSecurityNotification = async (
   await account.save();
 };
 
+const validatePassword = (password) => {
+  if (!password) {
+    return "Password is required";
+  }
+
+  if (password.length < 6) {
+    return "Password must be at least 6 characters";
+  }
+
+  if (password.length > 72) {
+    return "Password must not exceed 72 characters";
+  }
+
+  return "";
+};
+
+/* =====================================================
+   CHECK EMAIL
+===================================================== */
+
+const checkEmail = async (req, res) => {
+  try {
+    const email = normalizeEmail(
+      req.body.email
+    );
+
+    if (!email) {
+      return res.status(400).json({
+        message: "Email is required",
+      });
+    }
+
+    const existingUser =
+      await UserModel.findOne({
+        email,
+        isDeleted: false,
+      }).select("_id email");
+
+    return res.status(200).json({
+      message: existingUser
+        ? "Email found. Enter your password"
+        : "Email not registered. Create your password",
+
+      email,
+      isExistingUser:
+        Boolean(existingUser),
+    });
+  } catch (error) {
+    console.error(
+      "Check email error:",
+      error
+    );
+
+    return res.status(500).json({
+      message:
+        error.message ||
+        "Failed to check email",
+    });
+  }
+};
+
+/* =====================================================
+   SIGNUP WITH PASSWORD
+===================================================== */
+
+const signupWithPassword = async (
+  req,
+  res
+) => {
+  try {
+    const email = normalizeEmail(
+      req.body.email
+    );
+
+    const password = String(
+      req.body.password || ""
+    );
+
+    const confirmPassword = String(
+      req.body.confirmPassword || ""
+    );
+
+    if (!email) {
+      return res.status(400).json({
+        message: "Email is required",
+      });
+    }
+
+    const passwordError =
+      validatePassword(password);
+
+    if (passwordError) {
+      return res.status(400).json({
+        message: passwordError,
+      });
+    }
+
+    if (!confirmPassword) {
+      return res.status(400).json({
+        message:
+          "Confirm password is required",
+      });
+    }
+
+    if (
+      password !== confirmPassword
+    ) {
+      return res.status(400).json({
+        message:
+          "Password and confirm password do not match",
+      });
+    }
+
+    const existingUser =
+      await UserModel.findOne({
+        email,
+        isDeleted: false,
+      });
+
+    if (existingUser) {
+      return res.status(409).json({
+        message:
+          "Email already registered. Please login",
+      });
+    }
+
+    const passwordHash =
+      await hashValue(password);
+
+    /*
+     * Existing signup structure same hai:
+     * User -> Profile -> Account -> Session
+     */
+    const user =
+      await UserModel.create({
+        email,
+        passwordHash,
+
+        /*
+         * OTP temporarily disabled hai.
+         * Existing downstream flow preserve karne
+         * ke liye true rakha gaya hai.
+         */
+        isEmailVerified: true,
+
+        userName: "",
+        country: "",
+        pincode: "",
+        phoneNumber: "",
+      });
+
+    const profile =
+      await ProfileModel.create({
+        userId: user._id,
+        profilePhoto: "",
+        name: "",
+        about: "",
+        phoneNumber: "",
+      });
+
+    const account =
+      await AccountModel.create({
+        userId: user._id,
+        profileId: profile._id,
+        phoneNumber: "",
+      });
+
+    const session =
+      await createUserSession({
+        userId: user._id,
+        profileId: profile._id,
+      });
+
+    return res.status(201).json({
+      message:
+        "Account created successfully",
+
+      isNewUser: true,
+      requiresTwoStep: false,
+
+      userId: user._id,
+      profileId: profile._id,
+      accountId: account._id,
+      sessionId: session.sessionId,
+    });
+  } catch (error) {
+    console.error(
+      "Password signup error:",
+      error
+    );
+
+    if (error.code === 11000) {
+      return res.status(409).json({
+        message:
+          "Email already registered. Please login",
+      });
+    }
+
+    return res.status(500).json({
+      message:
+        error.message ||
+        "Account creation failed",
+    });
+  }
+};
+
+/* =====================================================
+   LOGIN WITH PASSWORD
+===================================================== */
+
+const loginWithPassword = async (
+  req,
+  res
+) => {
+  try {
+    const email = normalizeEmail(
+      req.body.email
+    );
+
+    const password = String(
+      req.body.password || ""
+    );
+
+    if (!email) {
+      return res.status(400).json({
+        message: "Email is required",
+      });
+    }
+
+    if (!password) {
+      return res.status(400).json({
+        message: "Password is required",
+      });
+    }
+
+    const user =
+      await UserModel.findOne({
+        email,
+        isDeleted: false,
+      }).select(
+        "+passwordHash +twoStepPinHash"
+      );
+
+    if (!user) {
+      return res.status(404).json({
+        message:
+          "Email is not registered",
+      });
+    }
+
+    /*
+     * Purane OTP-created user ke paas
+     * passwordHash na ho sakta hai.
+     */
+    if (!user.passwordHash) {
+      return res.status(400).json({
+        message:
+          "Password is not set for this account",
+      });
+    }
+
+    const validPassword =
+      await compareValue(
+        password,
+        user.passwordHash
+      );
+
+    if (!validPassword) {
+      return res.status(400).json({
+        message:
+          "Incorrect password",
+      });
+    }
+
+    /*
+     * Existing two-step flow same hai.
+     * Password correct hone ke baad PIN screen.
+     * Session PIN verification ke baad create hogi.
+     */
+    if (
+      user.twoStepVerificationEnabled
+    ) {
+      return res.status(200).json({
+        message:
+          "Password verified. Enter your six-digit two-step PIN",
+
+        isNewUser: false,
+        requiresTwoStep: true,
+        userId: user._id,
+      });
+    }
+
+    /*
+     * Two-step OFF:
+     * Existing helper se session create hogi.
+     */
+    const {
+      profile,
+      session,
+    } = await createLatestSession(user);
+
+    await sendLoginSecurityNotification(
+      user
+    );
+
+    return res.status(200).json({
+      message:
+        "Login successful",
+
+      isNewUser: false,
+      requiresTwoStep: false,
+
+      userId: user._id,
+      profileId: profile._id,
+      sessionId: session.sessionId,
+    });
+  } catch (error) {
+    console.error(
+      "Password login error:",
+      error
+    );
+
+    return res.status(500).json({
+      message:
+        error.message ||
+        "Login failed",
+    });
+  }
+};
+
 /* =====================================================
    REQUEST OTP
+   TEMPORARILY INACTIVE FROM ROUTES
 ===================================================== */
 
 const requestOtp = async (req, res) => {
@@ -149,7 +487,8 @@ const requestOtp = async (req, res) => {
 
     const otp = generateOtp();
 
-    const otpHash = await hashValue(otp);
+    const otpHash =
+      await hashValue(otp);
 
     const expiresAt = new Date(
       Date.now() +
@@ -202,6 +541,7 @@ const requestOtp = async (req, res) => {
 
 /* =====================================================
    VERIFY OTP
+   TEMPORARILY INACTIVE FROM ROUTES
 ===================================================== */
 
 const verifyOtp = async (req, res) => {
@@ -270,6 +610,7 @@ const verifyOtp = async (req, res) => {
 
     if (!validOtp) {
       otpRecord.attempts += 1;
+
       await otpRecord.save();
 
       return res.status(400).json({
@@ -278,11 +619,9 @@ const verifyOtp = async (req, res) => {
     }
 
     otpRecord.isUsed = true;
+
     await otpRecord.save();
 
-    /*
-     * NEW USER SIGNUP
-     */
     if (!existingUser) {
       const user =
         await UserModel.create({
@@ -326,24 +665,15 @@ const verifyOtp = async (req, res) => {
         userId: user._id,
         profileId: profile._id,
         accountId: account._id,
-
         sessionId:
           session.sessionId,
       });
     }
 
-    /*
-     * EXISTING USER
-     */
     existingUser.isEmailVerified = true;
 
     await existingUser.save();
 
-    /*
-     * 2FA ON:
-     * OTP verification ke baad abhi session create
-     * nahi hogi. PIN correct hone ke baad hogi.
-     */
     if (
       existingUser
         .twoStepVerificationEnabled
@@ -358,10 +688,6 @@ const verifyOtp = async (req, res) => {
       });
     }
 
-    /*
-     * 2FA OFF:
-     * Direct latest session create hogi.
-     */
     const {
       profile,
       session,
@@ -455,13 +781,6 @@ const verifyTwoStepPin = async (
       });
     }
 
-    /*
-     * PIN correct hone ke baad:
-     *
-     * 1. Previous session delete
-     * 2. New session create
-     * 3. Latest session frontend ko return
-     */
     const {
       profile,
       session,
@@ -496,7 +815,16 @@ const verifyTwoStepPin = async (
 };
 
 module.exports = {
+  checkEmail,
+  signupWithPassword,
+  loginWithPassword,
+
+  /*
+   * OTP methods reference ke liye exported hain,
+   * lekin routes currently commented hain.
+   */
   requestOtp,
   verifyOtp,
+
   verifyTwoStepPin,
 };
