@@ -1,25 +1,88 @@
-const { Resend } = require("resend");
+const nodemailer = require("nodemailer");
 
-let resendClient = null;
+let transporter = null;
 
-const getResendClient = () => {
-  if (resendClient) {
-    return resendClient;
+const getTransporter = () => {
+  if (transporter) {
+    return transporter;
   }
 
-  const apiKey = String(
-    process.env.RESEND_API_KEY || ""
+  const host = String(
+    process.env.SMTP_HOST || ""
   ).trim();
 
-  if (!apiKey) {
+  const port = Number(
+    process.env.SMTP_PORT || 465
+  );
+
+  const secure =
+    String(
+      process.env.SMTP_SECURE || "true"
+    ).toLowerCase() === "true";
+
+  const user = String(
+    process.env.SMTP_USER || ""
+  ).trim();
+
+  const pass = String(
+    process.env.SMTP_PASS || ""
+  ).trim();
+
+  if (!host) {
     throw new Error(
-      "RESEND_API_KEY is required"
+      "SMTP_HOST is required"
     );
   }
 
-  resendClient = new Resend(apiKey);
+  if (!user) {
+    throw new Error(
+      "SMTP_USER is required"
+    );
+  }
 
-  return resendClient;
+  if (!pass) {
+    throw new Error(
+      "SMTP_PASS is required"
+    );
+  }
+
+  transporter =
+    nodemailer.createTransport({
+      host,
+      port,
+      secure,
+
+      auth: {
+        user,
+        pass,
+      },
+    });
+
+  return transporter;
+};
+
+const verifyEmailConnection = async () => {
+  try {
+    const mailTransporter =
+      getTransporter();
+
+    await mailTransporter.verify();
+
+    console.log(
+      "Gmail SMTP connected successfully"
+    );
+
+    return true;
+  } catch (error) {
+    console.error(
+      "Gmail SMTP connection failed:",
+      error instanceof Error
+        ? error.message
+        : error
+    );
+
+    return false;
+  }
 };
 
 const sendMail = async ({
@@ -39,37 +102,49 @@ const sendMail = async ({
   }
 
   const fromName =
-    process.env.EMAIL_FROM_NAME ||
-    "WhatsApp Clone";
+    String(
+      process.env.EMAIL_FROM_NAME ||
+        "WhatsApp Clone"
+    ).trim();
 
   const fromAddress =
-    process.env.EMAIL_FROM_ADDRESS ||
-    "onboarding@resend.dev";
+    String(
+      process.env.EMAIL_FROM_ADDRESS ||
+        process.env.SMTP_USER ||
+        ""
+    ).trim();
 
-  const resend = getResendClient();
+  if (!fromAddress) {
+    throw new Error(
+      "EMAIL_FROM_ADDRESS or SMTP_USER is required"
+    );
+  }
 
-  const { data, error } =
-    await resend.emails.send({
-      from: `${fromName} <${fromAddress}>`,
-      to: [recipient],
+  const mailTransporter =
+    getTransporter();
+
+  const info =
+    await mailTransporter.sendMail({
+      from: {
+        name: fromName,
+        address: fromAddress,
+      },
+
+      to: recipient,
       subject,
       text,
       html,
     });
 
-  if (error) {
-    console.error(
-      "Resend email error:",
-      error
-    );
+  console.log(
+    "Email sent successfully:",
+    {
+      recipient,
+      messageId: info.messageId,
+    }
+  );
 
-    throw new Error(
-      error.message ||
-        "Email could not be sent"
-    );
-  }
-
-  return data;
+  return info;
 };
 
 const sendOtpEmail = async ({
@@ -77,17 +152,25 @@ const sendOtpEmail = async ({
   otp,
   purpose,
 }) => {
-  const title =
-    purpose === "add_account"
-      ? "Verify added account"
-      : "Verify your email";
+  let title = "Verify your email";
+
+  if (purpose === "login") {
+    title = "Verify your login";
+  }
+
+  if (purpose === "add_account") {
+    title = "Verify added account";
+  }
 
   const expiryMinutes =
-    process.env
-      .OTP_EXPIRES_MINUTES || 10;
+    Number(
+      process.env
+        .OTP_EXPIRES_MINUTES || 10
+    );
 
   return sendMail({
     to: email,
+
     subject: `${title} - ${otp}`,
 
     text:
@@ -95,34 +178,69 @@ const sendOtpEmail = async ({
       `It expires in ${expiryMinutes} minutes.`,
 
     html: `
-      <div style="
-        font-family: Arial, sans-serif;
-        max-width: 520px;
-        margin: auto;
-        padding: 24px;
-        border: 1px solid #e5e7eb;
-        border-radius: 14px;
-      ">
-        <h2 style="margin-top:0">
+      <div
+        style="
+          font-family: Arial, sans-serif;
+          max-width: 520px;
+          margin: 30px auto;
+          padding: 24px;
+          border: 1px solid #e5e7eb;
+          border-radius: 14px;
+          background: #ffffff;
+        "
+      >
+        <h2
+          style="
+            margin-top: 0;
+            color: #111827;
+          "
+        >
           ${title}
         </h2>
 
-        <p>
+        <p
+          style="
+            color: #374151;
+            line-height: 1.6;
+          "
+        >
           Use this six-digit verification code:
         </p>
 
-        <div style="
-          font-size: 34px;
-          font-weight: 700;
-          letter-spacing: 8px;
-          color: #00a884;
-        ">
+        <div
+          style="
+            margin: 24px 0;
+            padding: 16px;
+            text-align: center;
+            font-size: 34px;
+            font-weight: 700;
+            letter-spacing: 8px;
+            color: #00a884;
+            background: #f0fdf9;
+            border-radius: 10px;
+          "
+        >
           ${otp}
         </div>
 
-        <p style="color:#667781">
+        <p
+          style="
+            color: #667781;
+            line-height: 1.6;
+          "
+        >
           This code expires in
           ${expiryMinutes} minutes.
+        </p>
+
+        <p
+          style="
+            color: #667781;
+            line-height: 1.6;
+          "
+        >
+          If you did not request this code,
+          you can safely ignore this email.
         </p>
       </div>
     `,
@@ -139,28 +257,49 @@ const sendSecurityLoginEmail = async ({
 
     text:
       "Your WhatsApp Clone account " +
-      "was logged in successfully.",
+      "was logged in successfully. " +
+      "If this was not you, review your account security.",
 
     html: `
-      <div style="
-        font-family: Arial, sans-serif;
-        max-width: 520px;
-        margin: auto;
-        padding: 24px;
-        border: 1px solid #e5e7eb;
-        border-radius: 14px;
-      ">
-        <h2>Security notification</h2>
+      <div
+        style="
+          font-family: Arial, sans-serif;
+          max-width: 520px;
+          margin: 30px auto;
+          padding: 24px;
+          border: 1px solid #e5e7eb;
+          border-radius: 14px;
+          background: #ffffff;
+        "
+      >
+        <h2
+          style="
+            margin-top: 0;
+            color: #111827;
+          "
+        >
+          Security notification
+        </h2>
 
-        <p>
-          Your account was logged in
-          successfully.
+        <p
+          style="
+            color: #374151;
+            line-height: 1.6;
+          "
+        >
+          Your WhatsApp Clone account was
+          logged in successfully.
         </p>
 
-        <p style="color:#667781">
+        <p
+          style="
+            color: #667781;
+            line-height: 1.6;
+          "
+        >
           If this was not you, enable
           two-step verification and review
-          your account settings.
+          your account settings immediately.
         </p>
       </div>
     `,
@@ -170,4 +309,5 @@ const sendSecurityLoginEmail = async ({
 module.exports = {
   sendOtpEmail,
   sendSecurityLoginEmail,
+  verifyEmailConnection,
 };
