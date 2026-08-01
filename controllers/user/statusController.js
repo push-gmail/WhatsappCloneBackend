@@ -41,6 +41,49 @@ const STATUS_DURATION_MS =
 const IMAGE_MAX_SIZE =
   10 * 1024 * 1024;
 
+const getPublicMediaUrl = (
+  req,
+  mediaUrl
+) => {
+  const cleanMediaUrl = String(
+    mediaUrl || ""
+  ).trim();
+
+  if (!cleanMediaUrl) {
+    return "";
+  }
+
+  if (
+    /^https?:\/\//i.test(
+      cleanMediaUrl
+    )
+  ) {
+    return cleanMediaUrl;
+  }
+
+  const configuredBackendUrl =
+    String(
+      process.env.BACKEND_URL ||
+        process.env.API_BASE_URL ||
+        ""
+    )
+      .trim()
+      .replace(/\/+$/, "");
+
+  const backendOrigin =
+    configuredBackendUrl ||
+    `${req.protocol}://${req.get(
+      "host"
+    )}`;
+
+  const normalizedPath =
+    cleanMediaUrl.startsWith("/")
+      ? cleanMediaUrl
+      : `/${cleanMediaUrl}`;
+
+  return `${backendOrigin}${normalizedPath}`;
+};
+
 const normalizeIdList = (items) => {
   if (!Array.isArray(items)) {
     return [];
@@ -424,7 +467,15 @@ const uploadStatus = async (
       statusExist:
         statusDocument.statusExist,
 
-      status: savedStatus,
+      status: {
+        ...savedStatus.toObject(),
+
+        mediaUrl:
+          getPublicMediaUrl(
+            req,
+            savedStatus.mediaUrl
+          ),
+      },
     });
   } catch (error) {
     if (
@@ -496,7 +547,16 @@ const getMyStatuses = async (
           (first, second) =>
             new Date(first.createdAt) -
             new Date(second.createdAt)
-        );
+        )
+        .map((statusItem) => ({
+          ...statusItem,
+
+          mediaUrl:
+            getPublicMediaUrl(
+              req,
+              statusItem.mediaUrl
+            ),
+        }));
 
     return res.status(200).json({
       statusDocumentId:
@@ -684,7 +744,10 @@ const getStatusFeed = async (
                 statusItem.mediaType,
 
               mediaUrl:
-                statusItem.mediaUrl,
+                getPublicMediaUrl(
+                  req,
+                  statusItem.mediaUrl
+                ),
 
               caption:
                 statusItem.caption,
@@ -1183,7 +1246,10 @@ const getStatusViewers = async (
         statusItem.mediaType,
 
       mediaUrl:
-        statusItem.mediaUrl,
+        getPublicMediaUrl(
+          req,
+          statusItem.mediaUrl
+        ),
 
       viewsCount:
         statusItem.viewsCount,
