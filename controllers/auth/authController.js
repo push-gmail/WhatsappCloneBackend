@@ -728,6 +728,10 @@ const verifyOtp = async (req, res) => {
    VERIFY TWO-STEP PIN
 ===================================================== */
 
+/* =====================================================
+   VERIFY TWO-STEP PIN
+===================================================== */
+
 const verifyTwoStepPin = async (
   req,
   res
@@ -755,7 +759,9 @@ const verifyTwoStepPin = async (
       await UserModel.findOne({
         email,
         isDeleted: false,
-      }).select("+twoStepPinHash");
+      }).select(
+        "+twoStepPinHash"
+      );
 
     if (
       !user ||
@@ -781,16 +787,25 @@ const verifyTwoStepPin = async (
       });
     }
 
+    /*
+     * Profile and session creation
+     * pehle ki tarah await hogi.
+     */
     const {
       profile,
       session,
-    } = await createLatestSession(user);
-
-    await sendLoginSecurityNotification(
+    } = await createLatestSession(
       user
     );
 
-    return res.status(200).json({
+    /*
+     * Login response immediately frontend
+     * ko bhej denge.
+     *
+     * Security email ke complete hone ka
+     * wait nahi hoga.
+     */
+    res.status(200).json({
       message:
         "Two-step PIN verified successfully",
 
@@ -798,8 +813,24 @@ const verifyTwoStepPin = async (
 
       userId: user._id,
       profileId: profile._id,
-      sessionId: session.sessionId,
+      sessionId:
+        session.sessionId,
     });
+
+    /*
+     * Security notification background me.
+     * Iski failure login ko fail nahi karegi.
+     */
+    void sendLoginSecurityNotification(
+      user
+    ).catch((error) => {
+      console.error(
+        "Background login security notification failed:",
+        error
+      );
+    });
+
+    return;
   } catch (error) {
     console.error(
       "Verify two-step PIN error:",
