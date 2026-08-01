@@ -988,6 +988,23 @@ const registerChatSocket = (
               savedMessage
             );
 
+            /*
+             * Receiver ke personal room me bhi
+             * message emit hoga.
+             *
+             * Isse User B conversation room join
+             * miss kar de ya reconnect hua ho,
+             * tab bhi message instantly milega.
+             */
+            io.to(
+              `user:${String(
+                receiverId
+              )}`
+            ).emit(
+              "receive_message",
+              savedMessage
+            );
+
             io.to(
               `user:${String(
                 receiverId
