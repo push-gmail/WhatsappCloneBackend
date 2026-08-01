@@ -1,16 +1,10 @@
 require("dotenv").config();
 
 const http = require("http");
-
-const {
-  Server,
-} = require("socket.io");
+const { Server } = require("socket.io");
 
 const app = require("./app");
-
-const connectDB = require(
-  "./config/db"
-);
+const connectDB = require("./config/db");
 
 const registerChatSocket = require(
   "./sockets/chatSocket"
@@ -33,27 +27,72 @@ const PORT = Number(
 const httpServer =
   http.createServer(app);
 
-const allowedOrigins = String(
-  process.env.FRONTEND_URL ||
-    "http://localhost:5173,http://192.168.1.12:5173"
+const defaultAllowedOrigins = [
+  "http://localhost:5173",
+  "http://192.168.29.21:5173",
+  "http://192.168.1.12:5173",
+  "https://whatsapp-clone-frontend-3ucy.vercel.app",
+  "https://aggr.co.in",
+  "https://www.aggr.co.in",
+];
+
+const environmentOrigins = String(
+  process.env.FRONTEND_URL || ""
 )
   .split(",")
-  .map((origin) =>
-    origin.trim()
-  )
+  .map((origin) => origin.trim())
   .filter(Boolean);
+
+const allowedOrigins = [
+  ...new Set([
+    ...defaultAllowedOrigins,
+    ...environmentOrigins,
+  ]),
+];
+
+console.log(
+  "Allowed frontend origins:",
+  allowedOrigins
+);
 
 const io = new Server(
   httpServer,
   {
     cors: {
-      origin: allowedOrigins,
+      origin(origin, callback) {
+        if (!origin) {
+          return callback(null, true);
+        }
+
+        if (
+          allowedOrigins.includes(origin)
+        ) {
+          return callback(null, true);
+        }
+
+        console.error(
+          `Socket.IO CORS blocked origin: ${origin}`
+        );
+
+        return callback(
+          new Error(
+            "Origin is not allowed by Socket.IO CORS"
+          )
+        );
+      },
 
       methods: [
         "GET",
         "POST",
+        "PUT",
         "PATCH",
         "DELETE",
+        "OPTIONS",
+      ],
+
+      allowedHeaders: [
+        "Content-Type",
+        "Authorization",
       ],
 
       credentials: true,
@@ -84,11 +123,11 @@ const startServer = async () => {
       "0.0.0.0",
       () => {
         console.log(
-          `Backend running on http://localhost:${PORT}`
+          `Backend running on port ${PORT}`
         );
 
         console.log(
-          `Backend mobile URL: http://192.168.1.12:${PORT}`
+          `Backend health URL: https://server.aggr.co.in/api/health`
         );
       }
     );
