@@ -91,9 +91,11 @@ const io = new Server(
       ],
 
       allowedHeaders: [
-        "Content-Type",
-        "Authorization",
-      ],
+  "Content-Type",
+  "Authorization",
+  "x-user-id",
+  "x-session-id",
+],
 
       credentials: true,
     },

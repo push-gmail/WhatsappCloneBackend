@@ -67,13 +67,16 @@ const corsOptions = {
     "OPTIONS",
   ],
 
-  allowedHeaders: [
+ allowedHeaders: [
     "Content-Type",
     "Authorization",
+    "x-user-id",
+    "x-session-id",
   ],
 };
 
 app.use(cors(corsOptions));
+app.options("*", cors(corsOptions));
 
 app.use(
   express.json({
