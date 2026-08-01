@@ -84,18 +84,14 @@ const io = new Server(
       methods: [
         "GET",
         "POST",
-        "PUT",
-        "PATCH",
-        "DELETE",
-        "OPTIONS",
       ],
 
       allowedHeaders: [
-  "Content-Type",
-  "Authorization",
-  "x-user-id",
-  "x-session-id",
-],
+        "Content-Type",
+        "Authorization",
+        "x-user-id",
+        "x-session-id",
+      ],
 
       credentials: true,
     },
