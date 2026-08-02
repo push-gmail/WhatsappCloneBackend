@@ -13,6 +13,8 @@ const {
   // verifyOtp,
 
   verifyTwoStepPin,
+  requestOtp,
+  verifyOtp,
 } = require(
   "../../controllers/auth/authController"
 );
@@ -49,15 +51,15 @@ router.post(
    OTP ROUTES TEMPORARILY INACTIVE
 ===================================================== */
 
-// router.post(
-//   "/request-otp",
-//   requestOtp
-// );
+router.post(
+  "/request-otp",
+  requestOtp
+);
 
-// router.post(
-//   "/verify-otp",
-//   verifyOtp
-// );
+router.post(
+  "/verify-otp",
+  verifyOtp
+);
 
 /* =====================================================
    TWO-STEP VERIFICATION
