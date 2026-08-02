@@ -17,6 +17,7 @@ const defaultAllowedOrigins = [
   "https://whatsapp-clone-frontend-3ucy.vercel.app",
   "https://aggr.co.in",
   "https://www.aggr.co.in",
+  "https://whatsapp.aggr.co.in",
 ];
 
 const environmentOrigins = String(
