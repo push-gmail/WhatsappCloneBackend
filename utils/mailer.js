@@ -1,106 +1,43 @@
-const nodemailer = require("nodemailer");
+const {
+  Resend,
+} = require("resend");
 
-let transporter = null;
+let resendClient = null;
 
-const getTransporter = () => {
-  if (transporter) {
-    return transporter;
+const getResendClient = () => {
+  if (resendClient) {
+    return resendClient;
   }
 
-  const host = String(
-    process.env.SMTP_HOST || ""
+  const apiKey = String(
+    process.env.RESEND_API_KEY || ""
   ).trim();
 
-  const port = Number(
-    process.env.SMTP_PORT || 587
+  if (!apiKey) {
+    throw new Error(
+      "RESEND_API_KEY is required"
+    );
+  }
+
+  resendClient = new Resend(
+    apiKey
   );
 
-  const secure =
-    String(
-      process.env.SMTP_SECURE || "false"
-    )
-      .trim()
-      .toLowerCase() === "true";
-
-  const user = String(
-    process.env.SMTP_USER || ""
-  ).trim();
-
-  const pass = String(
-    process.env.SMTP_PASS || ""
-  ).trim();
-
-  if (!host) {
-    throw new Error(
-      "SMTP_HOST is required"
-    );
-  }
-
-  if (
-    !Number.isInteger(port) ||
-    port <= 0
-  ) {
-    throw new Error(
-      "SMTP_PORT must be a valid port number"
-    );
-  }
-
-  if (!user) {
-    throw new Error(
-      "SMTP_USER is required"
-    );
-  }
-
-  if (!pass) {
-    throw new Error(
-      "SMTP_PASS is required"
-    );
-  }
-
-  transporter =
-    nodemailer.createTransport({
-      host,
-      port,
-      secure,
-
-      /*
-       * Microsoft 365 uses STARTTLS
-       * with port 587.
-       */
-      requireTLS: port === 587,
-
-      auth: {
-        user,
-        pass,
-      },
-
-      connectionTimeout: 30000,
-      greetingTimeout: 30000,
-      socketTimeout: 60000,
-
-      tls: {
-        minVersion: "TLSv1.2",
-      },
-    });
-
-  return transporter;
+  return resendClient;
 };
 
 const verifyEmailConnection = async () => {
   try {
-    const mailTransporter =
-      getTransporter();
-
-    await mailTransporter.verify();
+    getResendClient();
 
     console.log(
-      "Microsoft 365 SMTP connected successfully"
+      "Resend email client configured successfully"
     );
 
     return true;
   } catch (error) {
     console.error(
-      "Microsoft 365 SMTP connection failed:",
+      "Resend email configuration failed:",
       error instanceof Error
         ? error.message
         : error
@@ -143,51 +80,61 @@ const sendMail = async ({
 
   const fromAddress = String(
     process.env.EMAIL_FROM_ADDRESS ||
-      process.env.SMTP_USER ||
       ""
   ).trim();
 
   if (!fromAddress) {
     throw new Error(
-      "EMAIL_FROM_ADDRESS or SMTP_USER is required"
+      "EMAIL_FROM_ADDRESS is required"
     );
   }
 
-  const mailTransporter =
-    getTransporter();
+  const resend =
+    getResendClient();
 
   try {
-    const info =
-      await mailTransporter.sendMail({
-        from: {
-          name: fromName,
-          address: fromAddress,
-        },
+    const {
+      data,
+      error,
+    } = await resend.emails.send({
+      from:
+        `${fromName} <${fromAddress}>`,
 
-        to: recipient,
-        subject: emailSubject,
-        text:
-          text ||
-          "Please open this email in an HTML-compatible email client.",
-        html,
-      });
+      to: [recipient],
+
+      subject:
+        emailSubject,
+
+      html,
+
+      text:
+        text ||
+        "Please open this email in an HTML-compatible email client.",
+    });
+
+    if (error) {
+      throw new Error(
+        error.message ||
+          "Email sending failed"
+      );
+    }
 
     console.log(
       "Email sent successfully:",
       {
         recipient,
-        messageId: info.messageId,
-        accepted: info.accepted,
-        rejected: info.rejected,
+        emailId:
+          data?.id || "",
       }
     );
 
-    return info;
+    return data;
   } catch (error) {
     console.error(
-      "Email sending failed:",
+      "Resend email sending failed:",
       {
         recipient,
+
         error:
           error instanceof Error
             ? error.message
