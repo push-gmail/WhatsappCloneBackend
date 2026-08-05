@@ -12,13 +12,16 @@ const app = express();
 
 const defaultAllowedOrigins = [
   "http://localhost:5173",
+  "http://localhost",
+  "capacitor://localhost",
+
   "http://192.168.29.21:5173",
   "http://192.168.1.12:5173",
+
   "https://whatsapp-clone-frontend-3ucy.vercel.app",
   "https://aggr.co.in",
   "https://www.aggr.co.in",
   "https://whatsapp.aggr.co.in",
-   "capacitor://localhost",
 ];
 
 const environmentOrigins = String(
