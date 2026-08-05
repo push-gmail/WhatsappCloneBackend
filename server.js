@@ -35,6 +35,7 @@ const defaultAllowedOrigins = [
   "https://aggr.co.in",
   "https://www.aggr.co.in",
   "https://whatsapp.aggr.co.in",
+  "capacitor://localhost",
 ];
 
 const environmentOrigins = String(
