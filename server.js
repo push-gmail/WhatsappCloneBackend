@@ -30,6 +30,7 @@ const httpServer =
 const defaultAllowedOrigins = [
   "http://localhost:5173",
   "http://localhost",
+  "https://localhost",
   "capacitor://localhost",
 
   "http://192.168.29.21:5173",
